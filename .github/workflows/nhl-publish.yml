@@ -1,1 +1,45 @@
+name: NHL Daily Model
+on:
+  workflow_dispatch:
+    inputs:
+      backtest:
+        description: Run chronological validation
+        type: boolean
+        default: true
+  schedule:
+    - cron: '15 11,15,23 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: nhl-publish-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Generate daily data
+        env:
+          BACKTEST: ${{ inputs.backtest }}
+        run: |
+          args=()
+          if [ "$BACKTEST" = true ]; then args+=(--backtest); fi
+          python scripts/nhl_model.py "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nhl-model-data
+          path: docs/nhl-data.json
+      - name: Publish default branch only
+        if: github.ref_name == github.event.repository.default_branch
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add docs/nhl-data.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'Update NHL model data'
+          git push origin HEAD:refs/heads/$GITHUB_REF_NAME
 
